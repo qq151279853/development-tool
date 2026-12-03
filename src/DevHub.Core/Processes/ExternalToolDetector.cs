@@ -182,8 +182,12 @@ public static class ExternalToolDetector
                 FileName = vswhere,
                 ArgumentList =
                 {
-                    "-latest", "-prerelease", "-products", "*",
-                    "-property", "productPath", "-nologo"
+                    "-prerelease", "-sort", "-nologo",
+                    "-products",
+                    "Microsoft.VisualStudio.Product.Enterprise",
+                    "Microsoft.VisualStudio.Product.Professional",
+                    "Microsoft.VisualStudio.Product.Community",
+                    "-property", "productPath"
                 },
                 RedirectStandardOutput = true,
                 UseShellExecute = false,
@@ -195,14 +199,34 @@ public static class ExternalToolDetector
                 return null;
             }
 
-            var output = process.StandardOutput.ReadToEnd().Trim();
+            var output = process.StandardOutput.ReadToEnd();
             process.WaitForExit(5000);
-            return File.Exists(output) ? output : null;
+            var devenv = SelectDevenv(output);
+            return devenv is not null && File.Exists(devenv) ? devenv : null;
         }
         catch (Exception ex) when (ex is IOException or SystemException)
         {
             return null;
         }
+    }
+
+    internal static string? SelectDevenv(string vswhereOutput)
+    {
+        foreach (var rawLine in vswhereOutput.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            if (string.Equals(Path.GetFileName(line), "devenv.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return line;
+            }
+        }
+
+        return null;
     }
 
     private static string? FindGitBash()

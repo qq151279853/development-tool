@@ -26,6 +26,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IShell
 
         Settings.WorkspacesChanged += (_, _) => _ = Projects.ScanCommand.ExecuteAsync(null);
         Settings.ThemeChanged += (_, _) => ThemeChanged?.Invoke(this, EventArgs.Empty);
+        Settings.EditorPreferencesChanged += (_, _) => Projects.RefreshEditorPreferences();
 
         Projects.PropertyChanged += (_, args) =>
         {

@@ -92,7 +92,20 @@
                 <SelectableTextBlock Text="{Binding Path}" Classes="caption" TextWrapping="Wrap" />
 
                 <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" Margin="0,10,0,0">
-                  <Button Content="在编辑器打开" Command="{Binding OpenInEditorCommand}" />
+                  <SplitButton Content="{Binding OpenInEditorLabel}" Command="{Binding OpenInEditorCommand}"
+                               IsEnabled="{Binding HasEditors}">
+                    <SplitButton.Flyout>
+                      <MenuFlyout ItemsSource="{Binding EditorChoices}">
+                        <MenuFlyout.ItemContainerTheme>
+                          <ControlTheme TargetType="MenuItem" x:DataType="vm:EditorChoice"
+                                        BasedOn="{StaticResource {x:Type MenuItem}}">
+                            <Setter Property="Header" Value="{Binding DisplayName}" />
+                            <Setter Property="Command" Value="{Binding OpenCommand}" />
+                          </ControlTheme>
+                        </MenuFlyout.ItemContainerTheme>
+                      </MenuFlyout>
+                    </SplitButton.Flyout>
+                  </SplitButton>
                   <Button Content="终端" Command="{Binding OpenInTerminalCommand}" />
                   <Button Content="资源管理器" Command="{Binding RevealInExplorerCommand}" />
                   <Button Content="用 Claude 打开" Command="{Binding OpenWithClaudeCommand}" />

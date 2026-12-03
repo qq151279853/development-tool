@@ -102,6 +102,14 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
         }
     }
 
+    public void RefreshEditorPreferences()
+    {
+        foreach (var project in _all)
+        {
+            project.RefreshEditorPreferences();
+        }
+    }
+
     public void AttachSessions(IReadOnlyList<ClaudeSessionItemViewModel> sessions)
     {
         foreach (var project in _all)

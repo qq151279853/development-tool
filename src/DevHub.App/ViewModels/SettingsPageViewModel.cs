@@ -8,6 +8,32 @@ using DevHub.Data;
 
 namespace DevHub.App.ViewModels;
 
+public sealed class EditorOption(string label, ExternalTool? tool)
+{
+    public string Label => label;
+
+    public ExternalTool? Tool => tool;
+}
+
+public sealed partial class EditorAssignment : ViewModelBase
+{
+    public EditorAssignment(ProjectKind kind, IReadOnlyList<EditorOption> options, EditorOption selected)
+    {
+        Kind = kind;
+        Options = options;
+        _selected = selected;
+    }
+
+    [ObservableProperty]
+    private EditorOption _selected;
+
+    public ProjectKind Kind { get; }
+
+    public string KindLabel => ProjectKindLabels.For(Kind);
+
+    public IReadOnlyList<EditorOption> Options { get; }
+}
+
 public sealed partial class SettingsPageViewModel(
     AppServices services,
     IShell shell,
@@ -51,6 +77,20 @@ public sealed partial class SettingsPageViewModel(
 
     public ObservableCollection<WorkspaceRecord> Workspaces { get; } = [];
 
+    public ObservableCollection<EditorAssignment> EditorAssignments { get; } = [];
+
+    public static IReadOnlyList<ProjectKind> AssignableKinds { get; } =
+    [
+        ProjectKind.DotnetSolution,
+        ProjectKind.DotnetProject,
+        ProjectKind.Node,
+        ProjectKind.Python,
+        ProjectKind.Go,
+        ProjectKind.Rust,
+        ProjectKind.Java,
+        ProjectKind.GitRepository
+    ];
+
     public IReadOnlyList<ExternalTool> Editors { get; } = services.Editors.ToList();
 
     public IReadOnlyList<ExternalTool> Terminals { get; } = services.Terminals.ToList();
@@ -70,6 +110,8 @@ public sealed partial class SettingsPageViewModel(
 
     public event EventHandler? ThemeChanged;
 
+    public event EventHandler? EditorPreferencesChanged;
+
     public void Load()
     {
         var settings = services.Settings;
@@ -82,7 +124,38 @@ public sealed partial class SettingsPageViewModel(
         ScanOnStartup = settings.ScanOnStartup;
         GitExecutable = settings.GitExecutable;
         ClaudeExecutable = settings.ClaudeExecutable;
+        ReloadEditorAssignments();
         ReloadWorkspaces();
+    }
+
+    public void ReloadEditorAssignments()
+    {
+        EditorAssignments.Clear();
+        foreach (var kind in AssignableKinds)
+        {
+            var automatic = new EditorOption(BuildAutomaticLabel(kind), null);
+            var options = new List<EditorOption> { automatic };
+            options.AddRange(Editors.Select(editor => new EditorOption(editor.DisplayName, editor)));
+
+            var selected = services.Settings.EditorByProjectKind.TryGetValue(kind.ToString(), out var id)
+                ? options.FirstOrDefault(option => option.Tool?.Id == id) ?? automatic
+                : automatic;
+
+            EditorAssignments.Add(new EditorAssignment(kind, options, selected));
+        }
+    }
+
+    private string BuildAutomaticLabel(ProjectKind kind)
+    {
+        foreach (var candidateId in AppServices.PreferredEditorIds(kind))
+        {
+            if (Editors.FirstOrDefault(editor => editor.Id == candidateId) is { } preferred)
+            {
+                return $"自动（{preferred.DisplayName}）";
+            }
+        }
+
+        return "自动（未检测到编辑器）";
     }
 
     public void RefreshToolVersions() => OnPropertyChanged(nameof(ToolVersions));
@@ -151,6 +224,13 @@ public sealed partial class SettingsPageViewModel(
 
         settings.Theme = Theme;
         settings.DefaultEditorId = DefaultEditor?.Id;
+
+        settings.EditorByProjectKind.Clear();
+        foreach (var assignment in EditorAssignments.Where(item => item.Selected.Tool is not null))
+        {
+            settings.EditorByProjectKind[assignment.Kind.ToString()] = assignment.Selected.Tool!.Id;
+        }
+
         settings.DefaultTerminalId = DefaultTerminal?.Id;
         settings.PullStrategy = PullStrategy;
         settings.BatchPullConcurrency = Math.Clamp(BatchPullConcurrency, 1, 16);
@@ -159,6 +239,7 @@ public sealed partial class SettingsPageViewModel(
         settings.ClaudeExecutable = string.IsNullOrWhiteSpace(ClaudeExecutable) ? "claude" : ClaudeExecutable.Trim();
 
         services.SaveSettings();
+        EditorPreferencesChanged?.Invoke(this, EventArgs.Empty);
         StatusText = "设置已保存";
         shell.Notify("设置已保存。部分设置（git / claude 可执行文件）将在重启后生效。");
 

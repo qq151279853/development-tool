@@ -44,7 +44,7 @@
       <Border Classes="card">
         <StackPanel Spacing="10">
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="默认编辑器" Width="100" VerticalAlignment="Center" />
+            <TextBlock Text="兜底编辑器" Width="100" VerticalAlignment="Center" />
             <ComboBox Width="320" ItemsSource="{Binding Editors}" SelectedItem="{Binding DefaultEditor}">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="proc:ExternalTool">
@@ -53,6 +53,27 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
           </StackPanel>
+
+          <TextBlock Text="按项目类型指定编辑器" Classes="section" />
+          <TextBlock Classes="caption" TextWrapping="Wrap"
+                     Text="留在「自动」时，.NET 项目优先用 Visual Studio，其余项目优先用 VS Code。项目页的打开按钮右侧可以临时换一个编辑器。" />
+          <ItemsControl ItemsSource="{Binding EditorAssignments}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:EditorAssignment">
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,3">
+                  <TextBlock Text="{Binding KindLabel}" Width="100" VerticalAlignment="Center" />
+                  <ComboBox Width="320" ItemsSource="{Binding Options}"
+                            SelectedItem="{Binding Selected, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EditorOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
 
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock Text="默认终端" Width="100" VerticalAlignment="Center" />

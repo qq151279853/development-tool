@@ -94,6 +94,39 @@ public sealed class AppServices : IAsyncDisposable
     public ExternalTool? DefaultEditor =>
         Editors.FirstOrDefault(tool => tool.Id == Settings.DefaultEditorId) ?? Editors.FirstOrDefault();
 
+    public ExternalTool? EditorFor(ProjectKind kind) =>
+        ResolveEditor(Editors.ToList(), kind, Settings.EditorByProjectKind, DefaultEditor);
+
+    public static ExternalTool? ResolveEditor(
+        IReadOnlyList<ExternalTool> editors,
+        ProjectKind kind,
+        IReadOnlyDictionary<string, string> overrides,
+        ExternalTool? fallback)
+    {
+        if (overrides.TryGetValue(kind.ToString(), out var configuredId) &&
+            editors.FirstOrDefault(tool => tool.Id == configuredId) is { } configured)
+        {
+            return configured;
+        }
+
+        foreach (var candidateId in PreferredEditorIds(kind))
+        {
+            if (editors.FirstOrDefault(tool => tool.Id == candidateId) is { } preferred)
+            {
+                return preferred;
+            }
+        }
+
+        return fallback ?? editors.FirstOrDefault();
+    }
+
+    public static IReadOnlyList<string> PreferredEditorIds(ProjectKind kind) => kind switch
+    {
+        ProjectKind.DotnetSolution or ProjectKind.DotnetProject =>
+            ["visualstudio", "rider", "vscode", "cursor"],
+        _ => ["vscode", "cursor", "rider", "visualstudio"]
+    };
+
     public ExternalTool? DefaultTerminal =>
         Terminals.FirstOrDefault(tool => tool.Id == Settings.DefaultTerminalId) ?? Terminals.FirstOrDefault();
 

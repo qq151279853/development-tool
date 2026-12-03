@@ -67,9 +67,28 @@ public sealed partial class ProjectItemViewModel(
 
     public ObservableCollection<ClaudeSessionItemViewModel> Sessions { get; } = [];
 
+    private IReadOnlyList<EditorChoice>? _editorChoices;
+
     public string Title => Record.Title;
 
     public bool HasSessions => Sessions.Count > 0;
+
+    public IReadOnlyList<EditorChoice> EditorChoices =>
+        _editorChoices ??= services.Editors.Select(editor => new EditorChoice(editor, OpenWith)).ToList();
+
+    public string OpenInEditorLabel => services.EditorFor(Record.Kind) is { } editor
+        ? $"用 {editor.DisplayName} 打开"
+        : "在编辑器打开";
+
+    public bool HasEditors => EditorChoices.Count > 0;
+
+    public void RefreshEditorPreferences()
+    {
+        _editorChoices = null;
+        OnPropertyChanged(nameof(EditorChoices));
+        OnPropertyChanged(nameof(OpenInEditorLabel));
+        OnPropertyChanged(nameof(HasEditors));
+    }
 
     public bool HasChildren => Children.Count > 0;
 
@@ -263,16 +282,19 @@ public sealed partial class ProjectItemViewModel(
     }
 
     [RelayCommand]
-    private void OpenInEditor()
+    private void OpenInEditor() => OpenWith(services.EditorFor(Record.Kind));
+
+    [RelayCommand]
+    private void OpenWith(ExternalTool? editor)
     {
-        if (services.DefaultEditor is not { } editor)
+        if (editor is null)
         {
             shell.Notify("未检测到可用的编辑器，请在设置中指定。", isError: true);
             return;
         }
 
-        var outcome = ExternalToolLauncher.OpenInEditor(editor, Record.Path);
-        Report(outcome);
+        var target = EditorTargetResolver.Resolve(editor, Record);
+        Report(ExternalToolLauncher.OpenInEditor(editor, target));
         services.Database.TouchProject(Record.Id);
     }
 
@@ -626,6 +648,13 @@ public sealed partial class ProjectItemViewModel(
         GitRoot = Record.GitRoot,
         ParentPath = Record.ParentPath
     };
+}
+
+public sealed class EditorChoice(ExternalTool editor, Action<ExternalTool?> open)
+{
+    public string DisplayName => editor.DisplayName;
+
+    public IRelayCommand OpenCommand { get; } = new RelayCommand(() => open(editor));
 }
 
 public static class ProjectKindLabels

@@ -22,7 +22,7 @@ src/
     ViewModels/     每页一个 ViewModel
     Views/          AXAML + 极薄 code-behind
 tests/
-  DevHub.Core.Tests/  89 个单元测试
+  DevHub.Core.Tests/  107 个单元测试
 ```
 
 依赖方向单向：`App → Data → Core`。Core 不引用任何第三方包。
@@ -70,14 +70,26 @@ tests/
 
 项目页顶部可以选择工作区，选中后列表只显示该工作区下的项目，扫描按钮也只扫这一个工作区（FR-WS-06）。工作区本身在设置页添加与移除。
 
-### 2.6 存储
+### 2.6 编辑器选择
+
+打开项目用哪个编辑器按三级优先级决定（`AppServices.ResolveEditor`，纯函数，有单测）：
+
+1. 设置页中为该项目类型显式指定的编辑器；
+2. 该类型的内置偏好顺序——`.NET` 解决方案与项目是 Visual Studio → Rider → VS Code → Cursor，其余类型是 VS Code → Cursor → Rider → Visual Studio；
+3. 设置页的兜底编辑器。
+
+打开目标也随编辑器而变（`EditorTargetResolver`）：Visual Studio 与 Rider 直接打开 `.sln` / `.csproj` 文件，VS Code 与 Cursor 打开目录。项目页的打开按钮是 `SplitButton`，主按钮用解析出的编辑器，下拉里可以临时换一个。
+
+**Visual Studio 探测有个坑**：`vswhere -latest -prerelease -products *` 在装了 SQL Server Management Studio 的机器上会返回 `SSMS.exe`，因为 SSMS 也是 VS 家族产品且版本更新。因此查询限定 Enterprise / Professional / Community 三个 SKU，并校验返回路径的文件名确实是 `devenv.exe`。
+
+### 2.7 存储
 
 - 设置：`settings.json`，`System.Text.Json` 源生成上下文，原子写（写临时文件后 `File.Move` 覆盖）。
 - 数据：SQLite，`PRAGMA journal_mode=WAL`，手写 SQL，`PRAGMA user_version` 做版本迁移（当前版本 2）。
 - 数据目录默认 `%LOCALAPPDATA%\DevHub\`，可用环境变量 `DEVHUB_DATA_DIR` 覆盖，测试与多实例排查靠它隔离。
 - 重新扫描采用"先全部标记 `removed_at`，再逐条 upsert 清空标记"的方式，因此用户设置的收藏、显示名、标签在重扫后保留，消失的项目也不会被物理删除（有单测覆盖）。
 
-### 2.7 AOT 兼容
+### 2.8 AOT 兼容
 
 所有项目开启 `IsAotCompatible`、Trim/AOT/SingleFile 分析器，`TreatWarningsAsErrors=true`，因此任何反射风险在编译期就会报错。具体做法：
 
@@ -119,7 +131,7 @@ dotnet publish src/DevHub.App/DevHub.App.csproj -c Release -r win-x64 -o publish
 | 完整发布体积（不含 pdb） | — | 37.1 MB |
 | 空数据下内存 | ≤ 150 MB | 私有 125–129 MB |
 | 真实数据下内存 | ≤ 150 MB | 私有 166–180 MB，**未达标** |
-| 单元测试 | ≥ 70% 核心覆盖 | 89 个测试全绿 |
+| 单元测试 | ≥ 70% 核心覆盖 | 107 个测试全绿 |
 
 "真实数据"指 34 个项目、37 个 Claude 会话（磁盘上共 96 MB 的 jsonl）。已做的两项优化：
 
