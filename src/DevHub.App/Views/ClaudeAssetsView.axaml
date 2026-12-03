@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevHub.App.ViewModels"
+             x:Class="DevHub.App.Views.ClaudeAssetsView"
+             x:DataType="vm:ClaudeAssetsPageViewModel">
+
+  <Grid RowDefinitions="Auto,*" Margin="12">
+
+    <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,10">
+      <TextBlock Classes="caption" TextWrapping="Wrap"
+                 Text="管理 Claude Code 的自定义命令、子代理、CLAUDE.md 与设置文件。项目级文件跟随项目页当前选中的项目。" />
+      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+        <TextBox Width="220" Watermark="新命令名（如 review）" Text="{Binding NewCommandName}" />
+        <CheckBox Content="创建到全局" IsChecked="{Binding NewCommandIsGlobal}" VerticalAlignment="Center" />
+        <Button Content="新建命令" Command="{Binding CreateCommandCommand}" />
+        <Button Content="创建项目 CLAUDE.md" Command="{Binding CreateProjectMemoryCommand}" />
+        <TextBlock Text="{Binding StatusText}" Classes="caption" VerticalAlignment="Center" />
+      </WrapPanel>
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="320,12,*">
+
+      <ListBox Grid.Column="0" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ClaudeAssetFile">
+            <StackPanel Spacing="2" Margin="0,3">
+              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <StackPanel Orientation="Horizontal" Spacing="0">
+                <Border Classes="badge">
+                  <TextBlock Text="{Binding Scope}" FontSize="11" />
+                </Border>
+                <Border Classes="badge">
+                  <TextBlock Text="{Binding Category}" FontSize="11" />
+                </Border>
+              </StackPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <Grid Grid.Column="2" RowDefinitions="Auto,*">
+        <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,8">
+          <ContentControl Content="{Binding SelectedFile}">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="vm:ClaudeAssetFile">
+                <SelectableTextBlock Text="{Binding Path}" Classes="caption mono" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="保存" Command="{Binding SaveCommand}" IsEnabled="{Binding IsDirty}" />
+            <Button Content="删除" Command="{Binding DeleteCommand}" />
+            <TextBlock Text="有未保存的修改" Classes="caption" VerticalAlignment="Center"
+                       IsVisible="{Binding IsDirty}" />
+          </StackPanel>
+        </StackPanel>
+
+        <TextBox Grid.Row="1" Classes="mono" Text="{Binding EditorContent}"
+                 AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap"
+                 VerticalContentAlignment="Top"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" />
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

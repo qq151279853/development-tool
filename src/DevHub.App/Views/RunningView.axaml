@@ -1,0 +1,68 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevHub.App.ViewModels"
+             xmlns:proc="using:DevHub.Core.Processes"
+             x:Class="DevHub.App.Views.RunningView"
+             x:DataType="vm:RunningPageViewModel">
+
+  <Grid RowDefinitions="Auto,*" Margin="12">
+
+    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+      <Button Content="全部停止" Command="{Binding StopAllCommand}" />
+      <Button Content="清除已退出" Command="{Binding ClearExitedCommand}" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="340,12,*">
+
+      <ListBox Grid.Column="0" ItemsSource="{Binding Processes}" SelectedItem="{Binding SelectedProcess}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:RunningProcessViewModel">
+            <StackPanel Spacing="3" Margin="0,4">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <Border Classes="badge" IsVisible="{Binding HasExited}">
+                  <TextBlock Text="已退出" FontSize="11" />
+                </Border>
+              </StackPanel>
+              <TextBlock Text="{Binding Command}" Classes="caption mono" TextTrimming="CharacterEllipsis" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Classes="caption" Text="{Binding ProcessId, StringFormat='PID {0}'}" />
+                <TextBlock Classes="caption" Text="{Binding StartedAtLabel}" />
+                <TextBlock Classes="caption" Text="{Binding MemoryLabel}" />
+              </StackPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <ContentControl Grid.Column="2" Content="{Binding SelectedProcess}">
+        <ContentControl.ContentTemplate>
+          <DataTemplate x:DataType="vm:RunningProcessViewModel">
+            <Grid RowDefinitions="Auto,*">
+              <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                <Button Content="停止"
+                        Command="{Binding $parent[UserControl].((vm:RunningPageViewModel)DataContext).StopCommand}"
+                        CommandParameter="{Binding}" />
+                <Button Content="重启"
+                        Command="{Binding $parent[UserControl].((vm:RunningPageViewModel)DataContext).RestartCommand}"
+                        CommandParameter="{Binding}" />
+              </StackPanel>
+
+              <Border Grid.Row="1" Classes="card" Padding="0">
+                <ScrollViewer>
+                  <ItemsControl ItemsSource="{Binding Output}" Margin="10">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="proc:OutputLine">
+                        <TextBlock Text="{Binding Text}" Classes="mono" TextWrapping="Wrap" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Border>
+            </Grid>
+          </DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+    </Grid>
+  </Grid>
+</UserControl>

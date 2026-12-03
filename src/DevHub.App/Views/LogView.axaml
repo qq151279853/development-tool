@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevHub.App.ViewModels"
+             xmlns:proc="using:DevHub.Core.Processes"
+             x:Class="DevHub.App.Views.LogView"
+             x:DataType="vm:LogPageViewModel">
+
+  <Grid RowDefinitions="Auto,*" Margin="12">
+
+    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+      <Button Content="清空" Command="{Binding ClearCommand}" />
+      <TextBlock Classes="caption" VerticalAlignment="Center"
+                 Text="记录本会话内执行过的所有外部命令（git、claude 等），用于排查失败原因。" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="440,12,*">
+
+      <ListBox Grid.Column="0" ItemsSource="{Binding Records}" SelectedItem="{Binding SelectedRecord}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="proc:ProcessExecutionRecord">
+            <StackPanel Spacing="2" Margin="0,3">
+              <TextBlock Text="{Binding CommandLine}" Classes="mono" TextTrimming="CharacterEllipsis" />
+              <StackPanel Orientation="Horizontal" Spacing="0">
+                <Border Classes="badge">
+                  <TextBlock FontSize="11" Text="{Binding StartedAt, StringFormat='{}{0:HH:mm:ss}'}" />
+                </Border>
+                <Border Classes="badge">
+                  <TextBlock FontSize="11" Text="{Binding ExitCode, StringFormat='退出码 {0}'}" />
+                </Border>
+                <Border Classes="badge">
+                  <TextBlock FontSize="11" Text="{Binding Duration, StringFormat='{}{0:s\\.fff} 秒'}" />
+                </Border>
+                <Border Classes="badge" IsVisible="{Binding TimedOut}">
+                  <TextBlock FontSize="11" Text="超时" Foreground="#D13438" />
+                </Border>
+              </StackPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <ContentControl Grid.Column="2" Content="{Binding SelectedRecord}">
+        <ContentControl.ContentTemplate>
+          <DataTemplate x:DataType="proc:ProcessExecutionRecord">
+            <ScrollViewer>
+              <StackPanel Spacing="8">
+                <TextBlock Text="命令" Classes="section" Margin="0" />
+                <SelectableTextBlock Text="{Binding CommandLine}" Classes="mono" TextWrapping="Wrap" />
+                <TextBlock Text="工作目录" Classes="section" />
+                <SelectableTextBlock Text="{Binding WorkingDirectory}" Classes="mono" TextWrapping="Wrap" />
+                <TextBlock Text="标准输出" Classes="section" />
+                <SelectableTextBlock Text="{Binding StandardOutput}" Classes="mono" TextWrapping="Wrap" />
+                <TextBlock Text="标准错误" Classes="section" />
+                <SelectableTextBlock Text="{Binding StandardError}" Classes="mono" TextWrapping="Wrap"
+                                     Foreground="#D13438" />
+              </StackPanel>
+            </ScrollViewer>
+          </DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+    </Grid>
+  </Grid>
+</UserControl>

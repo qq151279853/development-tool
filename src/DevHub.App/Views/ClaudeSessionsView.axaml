@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevHub.App.ViewModels"
+             xmlns:claude="using:DevHub.Core.Claude"
+             x:Class="DevHub.App.Views.ClaudeSessionsView"
+             x:DataType="vm:ClaudePageViewModel">
+
+  <Grid RowDefinitions="Auto,*" Margin="12">
+
+    <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,10">
+      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+        <TextBox Width="300" Watermark="搜索提示词、标题或会话 ID" Text="{Binding SearchText}" />
+        <ComboBox Width="200" ItemsSource="{Binding ProjectFilters}" SelectedItem="{Binding ProjectFilter}" />
+        <CheckBox Content="只看置顶" IsChecked="{Binding PinnedOnly}" VerticalAlignment="Center" />
+        <Button Content="刷新" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsLoading}" />
+      </WrapPanel>
+      <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsLoading}" />
+      <TextBlock Text="{Binding StatusText}" Classes="caption" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="420,12,*">
+
+      <ListBox Grid.Column="0" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ClaudeSessionItemViewModel">
+            <StackPanel Spacing="3" Margin="0,4">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="📌" IsVisible="{Binding IsPinned}" />
+                <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" MaxWidth="340" />
+              </StackPanel>
+              <WrapPanel Orientation="Horizontal">
+                <Border Classes="badge">
+                  <TextBlock Text="{Binding ProjectLabel}" FontSize="11" />
+                </Border>
+                <Border Classes="badge">
+                  <TextBlock Text="{Binding BranchLabel}" FontSize="11" />
+                </Border>
+                <Border Classes="badge">
+                  <TextBlock Text="{Binding LastActivityLabel}" FontSize="11" />
+                </Border>
+                <Border Classes="badge">
+                  <TextBlock Text="{Binding MessageCountLabel}" FontSize="11" />
+                </Border>
+                <Border Classes="badge" IsVisible="{Binding ParseFailed}">
+                  <TextBlock Text="部分无法解析" FontSize="11" Foreground="#D9822B" />
+                </Border>
+              </WrapPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <Grid Grid.Column="2" RowDefinitions="Auto,*">
+
+        <ContentControl Grid.Row="0" Content="{Binding SelectedSession}">
+          <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:ClaudeSessionItemViewModel">
+              <StackPanel Spacing="6" Margin="0,0,0,10">
+                <TextBlock Text="{Binding DisplayTitle}" Classes="heading" TextWrapping="Wrap" />
+                <SelectableTextBlock Text="{Binding ProjectPath}" Classes="caption" />
+                <SelectableTextBlock Text="{Binding SessionId}" Classes="caption mono" />
+                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                  <Button Content="继续会话" Command="{Binding ResumeCommand}" />
+                  <Button Content="分叉为新会话" Command="{Binding ForkCommand}" />
+                  <Button Content="置顶 / 取消" Command="{Binding TogglePinCommand}" />
+                  <Button Content="打开文件位置" Command="{Binding RevealFileCommand}" />
+                  <TextBlock Text="{Binding SizeLabel}" Classes="caption" VerticalAlignment="Center" />
+                </WrapPanel>
+              </StackPanel>
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+
+        <Grid Grid.Row="1" RowDefinitions="Auto,*">
+          <Border Grid.Row="0" Classes="card">
+            <StackPanel Spacing="6">
+              <TextBlock Text="备注与自定义标题" Classes="section" Margin="0" />
+              <TextBox Watermark="自定义标题" Text="{Binding EditTitle}" />
+              <TextBox Watermark="备注" Text="{Binding EditNote}" AcceptsReturn="True" Height="54"
+                       TextWrapping="Wrap" />
+              <Button Content="保存" Command="{Binding SaveMetadataCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Row="1" Classes="card" Padding="0">
+            <ScrollViewer>
+              <ItemsControl ItemsSource="{Binding Preview}" Margin="12">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="claude:ClaudeMessage">
+                    <Border Margin="0,0,0,10" Padding="10" CornerRadius="4"
+                            Background="{DynamicResource SystemControlBackgroundListLowBrush}">
+                      <StackPanel Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding Role}" FontWeight="SemiBold" FontSize="12" />
+                          <TextBlock Text="{Binding Timestamp}" Classes="caption" />
+                          <TextBlock Text="（含思考）" Classes="caption" IsVisible="{Binding HasThinking}" />
+                        </StackPanel>
+                        <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding ToolUses}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                              <Border Classes="badge">
+                                <TextBlock Text="{Binding}" FontSize="11" />
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

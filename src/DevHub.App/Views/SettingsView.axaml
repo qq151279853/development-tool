@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevHub.App.ViewModels"
+             xmlns:data="using:DevHub.Data"
+             xmlns:proc="using:DevHub.Core.Processes"
+             x:Class="DevHub.App.Views.SettingsView"
+             x:DataType="vm:SettingsPageViewModel">
+
+  <ScrollViewer>
+    <StackPanel Margin="12" Spacing="4" MaxWidth="900" HorizontalAlignment="Left">
+
+      <TextBlock Text="工作区" Classes="heading" />
+      <TextBlock Classes="caption" TextWrapping="Wrap"
+                 Text="每个工作区是一个会被递归扫描的根目录。扫描深度从根目录算起；命中项目标记后不再深入（.NET 解决方案除外）。" />
+
+      <Border Classes="card" Margin="0,8,0,8">
+        <StackPanel Spacing="8">
+          <ListBox Height="140" ItemsSource="{Binding Workspaces}" SelectedItem="{Binding SelectedWorkspace}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="data:WorkspaceRecord">
+                <StackPanel Spacing="2" Margin="0,2">
+                  <TextBlock Text="{Binding RootPath}" />
+                  <TextBlock Classes="caption"
+                             Text="{Binding MaxDepth, StringFormat='扫描深度 {0}'}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+            <TextBlock Text="扫描深度" VerticalAlignment="Center" />
+            <NumericUpDown Width="110" Minimum="1" Maximum="12" Increment="1"
+                           Value="{Binding NewWorkspaceDepth}" FormatString="0" />
+            <Button Content="添加工作区…" Command="{Binding AddWorkspaceCommand}" />
+            <Button Content="移除选中" Command="{Binding RemoveWorkspaceCommand}" />
+          </WrapPanel>
+
+          <TextBlock Text="排除目录（每行一个，新增工作区时生效）" Classes="caption" />
+          <TextBox Height="110" AcceptsReturn="True" Classes="mono" Text="{Binding ExclusionsText}" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="外部工具" Classes="heading" Margin="0,12,0,8" />
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="默认编辑器" Width="100" VerticalAlignment="Center" />
+            <ComboBox Width="320" ItemsSource="{Binding Editors}" SelectedItem="{Binding DefaultEditor}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="proc:ExternalTool">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="默认终端" Width="100" VerticalAlignment="Center" />
+            <ComboBox Width="320" ItemsSource="{Binding Terminals}" SelectedItem="{Binding DefaultTerminal}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="proc:ExternalTool">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="git 可执行文件" Width="100" VerticalAlignment="Center" />
+            <TextBox Width="320" Text="{Binding GitExecutable}" />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="claude 可执行文件" Width="100" VerticalAlignment="Center" />
+            <TextBox Width="320" Text="{Binding ClaudeExecutable}" />
+          </StackPanel>
+
+          <TextBlock Text="{Binding ToolVersions}" Classes="caption mono" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="Git 行为" Classes="heading" Margin="0,12,0,8" />
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="拉取策略" Width="100" VerticalAlignment="Center" />
+            <ComboBox Width="200" ItemsSource="{Binding PullStrategies}" SelectedItem="{Binding PullStrategy}" />
+            <TextBlock Classes="caption" VerticalAlignment="Center"
+                       Text="Default 表示沿用仓库自身的 pull 配置。" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="批量并发" Width="100" VerticalAlignment="Center" />
+            <NumericUpDown Width="110" Minimum="1" Maximum="16" Increment="1"
+                           Value="{Binding BatchPullConcurrency}" FormatString="0" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="外观与启动" Classes="heading" Margin="0,12,0,8" />
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="主题" Width="100" VerticalAlignment="Center" />
+            <ComboBox Width="200" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" />
+          </StackPanel>
+          <CheckBox Content="启动时自动扫描工作区" IsChecked="{Binding ScanOnStartup}" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,8">
+        <Button Content="保存设置" Command="{Binding SaveCommand}" />
+        <Button Content="打开数据目录" Command="{Binding OpenDataDirectoryCommand}" />
+        <TextBlock Text="{Binding StatusText}" Classes="caption" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <TextBlock Classes="caption mono" TextWrapping="Wrap" Text="{Binding SettingsFilePath}" />
+      <TextBlock Classes="caption mono" TextWrapping="Wrap" Text="{Binding DatabasePath}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

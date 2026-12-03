@@ -1,0 +1,205 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevHub.App.ViewModels"
+             xmlns:data="using:DevHub.Data"
+             xmlns:git="using:DevHub.Core.Git"
+             x:Class="DevHub.App.Views.ProjectsView"
+             x:DataType="vm:ProjectsPageViewModel">
+
+  <Grid RowDefinitions="Auto,*" Margin="12">
+
+    <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,10">
+      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+        <TextBox Width="260" Watermark="搜索项目名称、路径或标签" Text="{Binding SearchText}" />
+        <ComboBox Width="150" ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter}" />
+        <CheckBox Content="只看收藏" IsChecked="{Binding FavoritesOnly}" VerticalAlignment="Center" />
+        <Button Content="重新扫描" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsScanning}" />
+        <Button Content="取消扫描" Command="{Binding CancelScanCommand}" IsVisible="{Binding IsScanning}" />
+        <Button Content="全选 / 取消" Command="{Binding SelectAllCommand}" />
+        <Button Content="批量拉取选中" Command="{Binding PullSelectedCommand}" IsEnabled="{Binding !IsBatchRunning}" />
+      </WrapPanel>
+      <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsScanning}" />
+      <TextBlock Text="{Binding ScanStatus}" Classes="caption"
+                 IsVisible="{Binding ScanStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="380,12,*">
+
+      <ListBox Grid.Column="0" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ProjectItemViewModel">
+            <Grid ColumnDefinitions="Auto,*" Margin="0,4">
+              <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center"
+                        Margin="0,0,8,0" />
+              <StackPanel Grid.Column="1" Spacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="★" Foreground="#E8B339" IsVisible="{Binding IsFavorite}" />
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Text="{Binding Path}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                <WrapPanel Orientation="Horizontal">
+                  <Border Classes="badge">
+                    <TextBlock Text="{Binding KindLabel}" FontSize="11" />
+                  </Border>
+                  <Border Classes="badge" IsVisible="{Binding HasGitStatus}">
+                    <TextBlock Text="{Binding BranchLabel}" FontSize="11" />
+                  </Border>
+                  <Border Classes="badge"
+                          IsVisible="{Binding ChangeLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding ChangeLabel}" FontSize="11" />
+                  </Border>
+                  <Border Classes="badge"
+                          IsVisible="{Binding SyncLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding SyncLabel}" FontSize="11" />
+                  </Border>
+                </WrapPanel>
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <ContentControl Grid.Column="2" Content="{Binding SelectedProject}">
+        <ContentControl.ContentTemplate>
+          <DataTemplate x:DataType="vm:ProjectItemViewModel">
+            <ScrollViewer>
+              <StackPanel Spacing="4" Margin="0,0,8,0">
+
+                <TextBlock Text="{Binding Title}" Classes="heading" />
+                <SelectableTextBlock Text="{Binding Path}" Classes="caption" TextWrapping="Wrap" />
+
+                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" Margin="0,10,0,0">
+                  <Button Content="在编辑器打开" Command="{Binding OpenInEditorCommand}" />
+                  <Button Content="终端" Command="{Binding OpenInTerminalCommand}" />
+                  <Button Content="资源管理器" Command="{Binding RevealInExplorerCommand}" />
+                  <Button Content="用 Claude 打开" Command="{Binding OpenWithClaudeCommand}" />
+                  <Button Content="收藏 / 取消" Command="{Binding ToggleFavoriteCommand}" />
+                </WrapPanel>
+
+                <ProgressBar IsIndeterminate="True" Height="3" Margin="0,8,0,0" IsVisible="{Binding IsBusy}" />
+                <TextBlock Text="{Binding BusyText}" Classes="caption" IsVisible="{Binding IsBusy}" />
+
+                <Border Classes="card" Margin="0,12,0,8" IsVisible="{Binding HasGitRoot}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Git" Classes="section" Margin="0" />
+
+                    <WrapPanel Orientation="Horizontal">
+                      <Border Classes="badge">
+                        <TextBlock Text="{Binding BranchLabel}" FontSize="11" />
+                      </Border>
+                      <Border Classes="badge">
+                        <TextBlock Text="{Binding ChangeLabel}" FontSize="11" />
+                      </Border>
+                      <Border Classes="badge">
+                        <TextBlock Text="{Binding SyncLabel}" FontSize="11" />
+                      </Border>
+                      <Border Classes="badge"
+                              IsVisible="{Binding OperationLabel,
+                                          Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding OperationLabel}" FontSize="11" Foreground="#D9822B" />
+                      </Border>
+                    </WrapPanel>
+
+                    <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                      <Button Content="刷新分支" Command="{Binding LoadBranchesCommand}" />
+                      <Button Content="获取 (fetch)" Command="{Binding FetchCommand}" />
+                      <Button Content="拉取 (pull)" Command="{Binding PullCommand}" />
+                    </WrapPanel>
+
+                    <TextBlock Text="分支" Classes="section" />
+                    <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                      <ComboBox Width="300" ItemsSource="{Binding Branches}" SelectedItem="{Binding SelectedBranch}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="git:GitBranch">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding ShortName}" />
+                              <TextBlock Text="远程" Classes="caption" IsVisible="{Binding IsRemote}" />
+                              <TextBlock Text="当前" Classes="caption" IsVisible="{Binding IsCurrent}" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <Button Content="切换" Command="{Binding SwitchBranchCommand}" />
+                      <Button Content="删除本地分支" Command="{Binding DeleteBranchCommand}" />
+                    </WrapPanel>
+
+                    <TextBlock Text="新建分支" Classes="section" />
+                    <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                      <TextBox Width="240" Watermark="feature/新功能" Text="{Binding NewBranchName}" />
+                      <CheckBox Content="创建后切换" IsChecked="{Binding CheckoutAfterCreate}"
+                                VerticalAlignment="Center" />
+                      <CheckBox Content="推送并跟踪" IsChecked="{Binding PushAfterCreate}"
+                                VerticalAlignment="Center" />
+                      <Button Content="创建" Command="{Binding CreateBranchCommand}" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding NewBranchError}" Foreground="#D13438" Classes="caption"
+                               IsVisible="{Binding NewBranchError,
+                                           Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                               Text="起点为上面选中的分支；选中的是当前分支时以 HEAD 为起点。" />
+
+                    <TextBlock Text="合并到当前分支" Classes="section" />
+                    <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                      <ComboBox Width="300" ItemsSource="{Binding Branches}" SelectedItem="{Binding MergeSource}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="git:GitBranch">
+                            <TextBlock Text="{Binding ShortName}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <Button Content="合并" Command="{Binding MergeCommand}" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="启动配置" Classes="section" Margin="0" />
+                    <ItemsControl ItemsSource="{Binding Profiles}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="data:LaunchProfileRecord">
+                          <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                            <StackPanel Grid.Column="0">
+                              <TextBlock Text="{Binding Name}" />
+                              <TextBlock Text="{Binding Command}" Classes="caption mono" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="运行"
+                                    Command="{Binding $parent[ItemsControl].((vm:ProjectItemViewModel)DataContext).RunProfileCommand}"
+                                    CommandParameter="{Binding}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="该项目的 Claude 会话" Classes="section" Margin="0" />
+                    <ItemsControl ItemsSource="{Binding Sessions}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ClaudeSessionItemViewModel">
+                          <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,3">
+                            <StackPanel Grid.Column="0">
+                              <TextBlock Text="{Binding DisplayTitle}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="caption" Text="{Binding LastActivityLabel}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="继续" Command="{Binding ResumeCommand}"
+                                    Margin="0,0,6,0" />
+                            <Button Grid.Column="2" Content="分叉" Command="{Binding ForkCommand}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="caption" Text="没有找到该目录下的会话。" IsVisible="{Binding !HasSessions}" />
+                  </StackPanel>
+                </Border>
+
+              </StackPanel>
+            </ScrollViewer>
+          </DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+    </Grid>
+  </Grid>
+</UserControl>

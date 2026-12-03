@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DevHub.Core/DevHub.Core.csproj" />
+    <Project Path="src/DevHub.Data/DevHub.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DevHub.Core.Tests/DevHub.Core.Tests.csproj" />
+  </Folder>
+</Solution>

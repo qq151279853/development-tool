@@ -1,0 +1,80 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DevHub.App.ViewModels"
+        xmlns:views="using:DevHub.App.Views"
+        x:Class="DevHub.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="DevHub 开发者工作台"
+        Width="1340" Height="860"
+        MinWidth="960" MinHeight="620"
+        FontFamily="Microsoft YaHei UI, Segoe UI, sans-serif"
+        WindowStartupLocation="CenterScreen">
+
+  <Panel>
+    <Grid RowDefinitions="*,Auto">
+
+      <TabControl Grid.Row="0" TabStripPlacement="Left" SelectedIndex="{Binding SelectedPageIndex}">
+        <TabItem Header="项目">
+          <views:ProjectsView DataContext="{Binding Projects}" />
+        </TabItem>
+        <TabItem Header="运行中">
+          <views:RunningView DataContext="{Binding Running}" />
+        </TabItem>
+        <TabItem Header="Claude 会话">
+          <views:ClaudeSessionsView DataContext="{Binding Claude}" />
+        </TabItem>
+        <TabItem Header="Claude 资源">
+          <views:ClaudeAssetsView DataContext="{Binding Assets}" />
+        </TabItem>
+        <TabItem Header="命令日志">
+          <views:LogView DataContext="{Binding Log}" />
+        </TabItem>
+        <TabItem Header="设置">
+          <views:SettingsView DataContext="{Binding Settings}" />
+        </TabItem>
+      </TabControl>
+
+      <Border Grid.Row="1" Padding="12,6"
+              Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+        <TextBlock Text="{Binding StatusText}" Classes="caption" TextTrimming="CharacterEllipsis" />
+      </Border>
+    </Grid>
+
+    <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,48"
+            CornerRadius="6" Padding="16,10" MaxWidth="760"
+            IsVisible="{Binding NotificationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            Background="{DynamicResource SystemControlBackgroundChromeMediumBrush}"
+            BoxShadow="0 4 16 0 #40000000">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock Text="{Binding NotificationText}" TextWrapping="Wrap" MaxWidth="620" VerticalAlignment="Center" />
+        <Button Content="关闭" Command="{Binding DismissNotificationCommand}" />
+      </StackPanel>
+    </Border>
+
+    <Border Background="#99000000"
+            IsVisible="{Binding ActiveDialog, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Border Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+              CornerRadius="8" Padding="24" MaxWidth="620"
+              HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="14" DataContext="{Binding ActiveDialog}" x:DataType="vm:DialogRequest">
+          <TextBlock Text="{Binding Title}" Classes="heading" />
+          <ScrollViewer MaxHeight="320">
+            <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+          </ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Options}" HorizontalAlignment="Right">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="8" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:DialogOption">
+                <Button Content="{Binding Label}" Command="{Binding ChooseCommand}" MinWidth="96" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Panel>
+</Window>
