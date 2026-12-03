@@ -36,6 +36,9 @@ public sealed partial class ClaudePageViewModel(AppServices services, IShell she
     [ObservableProperty]
     private string _editNote = string.Empty;
 
+    [ObservableProperty]
+    private bool _isActive;
+
     public ObservableCollection<ClaudeSessionItemViewModel> Sessions { get; } = [];
 
     public ObservableCollection<string> ProjectFilters { get; } = [AllProjects];
@@ -98,9 +101,21 @@ public sealed partial class ClaudePageViewModel(AppServices services, IShell she
         EditTitle = value?.Meta?.Title ?? string.Empty;
         EditNote = value?.Note ?? string.Empty;
 
-        if (value is not null)
+        if (value is not null && IsActive)
         {
             _ = LoadPreviewAsync(value);
+        }
+    }
+
+    partial void OnIsActiveChanged(bool value)
+    {
+        if (value && Preview.Count == 0 && SelectedSession is { } session)
+        {
+            _ = LoadPreviewAsync(session);
+        }
+        else if (!value)
+        {
+            Preview.Clear();
         }
     }
 

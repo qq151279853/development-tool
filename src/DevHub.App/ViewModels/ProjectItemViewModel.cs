@@ -56,6 +56,11 @@ public sealed partial class ProjectItemViewModel(
     [ObservableProperty]
     private bool _branchesLoaded;
 
+    [ObservableProperty]
+    private bool _isExpanded = true;
+
+    public ObservableCollection<ProjectItemViewModel> Children { get; } = [];
+
     public ObservableCollection<GitBranch> Branches { get; } = [];
 
     public ObservableCollection<LaunchProfileRecord> Profiles { get; } = [];
@@ -65,6 +70,24 @@ public sealed partial class ProjectItemViewModel(
     public string Title => Record.Title;
 
     public bool HasSessions => Sessions.Count > 0;
+
+    public bool HasChildren => Children.Count > 0;
+
+    public string ChildCountLabel => Children.Count > 0 ? $"{Children.Count} 个子项目" : string.Empty;
+
+    public bool IsSolution => Record.Kind == ProjectKind.DotnetSolution;
+
+    public void SetChildren(IEnumerable<ProjectItemViewModel> children)
+    {
+        Children.Clear();
+        foreach (var child in children)
+        {
+            Children.Add(child);
+        }
+
+        OnPropertyChanged(nameof(HasChildren));
+        OnPropertyChanged(nameof(ChildCountLabel));
+    }
 
     public string Path => Record.Path;
 

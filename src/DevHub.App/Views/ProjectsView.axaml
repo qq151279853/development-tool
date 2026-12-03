@@ -10,11 +10,25 @@
 
     <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,10">
       <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-        <TextBox Width="260" Watermark="搜索项目名称、路径或标签" Text="{Binding SearchText}" />
+        <TextBlock Text="工作区" VerticalAlignment="Center" />
+        <ComboBox Width="260" ItemsSource="{Binding WorkspaceFilters}"
+                  SelectedItem="{Binding SelectedWorkspace, Mode=TwoWay}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:WorkspaceOption">
+              <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBox Width="220" Watermark="搜索项目名称、路径或标签" Text="{Binding SearchText}" />
         <ComboBox Width="150" ItemsSource="{Binding KindFilters}" SelectedItem="{Binding KindFilter}" />
         <CheckBox Content="只看收藏" IsChecked="{Binding FavoritesOnly}" VerticalAlignment="Center" />
-        <Button Content="重新扫描" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsScanning}" />
+      </WrapPanel>
+      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+        <Button Content="{Binding ScanButtonLabel}" Command="{Binding ScanCommand}"
+                IsEnabled="{Binding !IsScanning}" />
         <Button Content="取消扫描" Command="{Binding CancelScanCommand}" IsVisible="{Binding IsScanning}" />
+        <Button Content="展开全部" Command="{Binding ExpandAllCommand}" />
+        <Button Content="折叠全部" Command="{Binding CollapseAllCommand}" />
         <Button Content="全选 / 取消" Command="{Binding SelectAllCommand}" />
         <Button Content="批量拉取选中" Command="{Binding PullSelectedCommand}" IsEnabled="{Binding !IsBatchRunning}" />
       </WrapPanel>
@@ -25,9 +39,15 @@
 
     <Grid Grid.Row="1" ColumnDefinitions="380,12,*">
 
-      <ListBox Grid.Column="0" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:ProjectItemViewModel">
+      <TreeView Grid.Column="0" ItemsSource="{Binding Projects}"
+                SelectedItem="{Binding SelectedProject, Mode=TwoWay}">
+        <TreeView.Styles>
+          <Style Selector="TreeViewItem" x:DataType="vm:ProjectItemViewModel">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+          </Style>
+        </TreeView.Styles>
+        <TreeView.ItemTemplate>
+          <TreeDataTemplate x:DataType="vm:ProjectItemViewModel" ItemsSource="{Binding Children}">
             <Grid ColumnDefinitions="Auto,*" Margin="0,4">
               <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center"
                         Margin="0,0,8,0" />
@@ -40,6 +60,9 @@
                 <WrapPanel Orientation="Horizontal">
                   <Border Classes="badge">
                     <TextBlock Text="{Binding KindLabel}" FontSize="11" />
+                  </Border>
+                  <Border Classes="badge" IsVisible="{Binding HasChildren}">
+                    <TextBlock Text="{Binding ChildCountLabel}" FontSize="11" />
                   </Border>
                   <Border Classes="badge" IsVisible="{Binding HasGitStatus}">
                     <TextBlock Text="{Binding BranchLabel}" FontSize="11" />
@@ -55,9 +78,9 @@
                 </WrapPanel>
               </StackPanel>
             </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+          </TreeDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
 
       <ContentControl Grid.Column="2" Content="{Binding SelectedProject}">
         <ContentControl.ContentTemplate>

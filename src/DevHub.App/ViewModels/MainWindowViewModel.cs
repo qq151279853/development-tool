@@ -8,6 +8,8 @@ namespace DevHub.App.ViewModels;
 
 public sealed partial class MainWindowViewModel : ViewModelBase, IShell
 {
+    private const int ClaudePageIndex = 2;
+
     private readonly AppServices _services;
     private readonly DispatcherTimer _notificationTimer;
 
@@ -55,6 +57,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase, IShell
 
     [ObservableProperty]
     private int _selectedPageIndex;
+
+    partial void OnSelectedPageIndexChanged(int value) => Claude.IsActive = value == ClaudePageIndex;
 
     [ObservableProperty]
     private string? _notificationText;

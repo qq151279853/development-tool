@@ -4,10 +4,18 @@ public static class AppPaths
 {
     public const string ApplicationName = "DevHub";
 
+    public const string DataDirectoryVariable = "DEVHUB_DATA_DIR";
+
     public static string DataDirectory
     {
         get
         {
+            var overridden = Environment.GetEnvironmentVariable(DataDirectoryVariable);
+            if (!string.IsNullOrWhiteSpace(overridden))
+            {
+                return overridden;
+            }
+
             var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             return Path.Combine(root, ApplicationName);
         }

@@ -1,12 +1,13 @@
 using System.Text.Json;
+using DevHub.Core.Claude;
 using DevHub.Core.Projects;
 using Microsoft.Data.Sqlite;
 
 namespace DevHub.Data;
 
-public sealed class DevHubDatabase : IDisposable
+public sealed class DevHubDatabase : IDisposable, IClaudeSessionStore
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
 
     private readonly SqliteConnection _connection;
 
@@ -122,6 +123,24 @@ public sealed class DevHubDatabase : IDisposable
             );
 
             CREATE INDEX IF NOT EXISTS ix_http_exchange_session ON http_exchange(capture_session_id);
+
+            CREATE TABLE IF NOT EXISTS claude_session_index (
+                file_path          TEXT PRIMARY KEY,
+                session_id         TEXT NOT NULL,
+                working_directory  TEXT,
+                first_prompt       TEXT,
+                last_prompt        TEXT,
+                started_at         TEXT,
+                last_activity_at   TEXT,
+                message_count      INTEGER NOT NULL DEFAULT 0,
+                user_message_count INTEGER NOT NULL DEFAULT 0,
+                git_branch         TEXT,
+                claude_version     TEXT,
+                file_size          INTEGER NOT NULL DEFAULT 0,
+                file_write_time    TEXT NOT NULL,
+                parse_failed       INTEGER NOT NULL DEFAULT 0,
+                search_text        TEXT NOT NULL DEFAULT ''
+            );
             """);
 
         Execute($"PRAGMA user_version={SchemaVersion};");
@@ -414,6 +433,95 @@ public sealed class DevHubDatabase : IDisposable
         }
 
         return result;
+    }
+
+    public IReadOnlyDictionary<string, ClaudeSessionInfo> LoadAll()
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = """
+            SELECT file_path, session_id, working_directory, first_prompt, last_prompt, started_at,
+                   last_activity_at, message_count, user_message_count, git_branch, claude_version,
+                   file_size, file_write_time, parse_failed, search_text
+            FROM claude_session_index;
+            """;
+
+        var result = new Dictionary<string, ClaudeSessionInfo>(StringComparer.OrdinalIgnoreCase);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var filePath = reader.GetString(0);
+            result[filePath] = new ClaudeSessionInfo
+            {
+                FilePath = filePath,
+                SessionId = reader.GetString(1),
+                WorkingDirectory = reader.IsDBNull(2) ? null : reader.GetString(2),
+                FirstPrompt = reader.IsDBNull(3) ? null : reader.GetString(3),
+                LastPrompt = reader.IsDBNull(4) ? null : reader.GetString(4),
+                StartedAt = ReadDate(reader, 5),
+                LastActivityAt = ReadDate(reader, 6),
+                MessageCount = reader.GetInt32(7),
+                UserMessageCount = reader.GetInt32(8),
+                GitBranch = reader.IsDBNull(9) ? null : reader.GetString(9),
+                ClaudeVersion = reader.IsDBNull(10) ? null : reader.GetString(10),
+                FileSizeBytes = reader.GetInt64(11),
+                FileWriteTimeUtc = ReadDate(reader, 12) ?? default,
+                ParseFailed = reader.GetInt32(13) != 0,
+                SearchText = reader.GetString(14)
+            };
+        }
+
+        return result;
+    }
+
+    public void Save(ClaudeSessionInfo info)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO claude_session_index (
+                file_path, session_id, working_directory, first_prompt, last_prompt, started_at,
+                last_activity_at, message_count, user_message_count, git_branch, claude_version,
+                file_size, file_write_time, parse_failed, search_text)
+            VALUES ($path, $session, $cwd, $first, $last, $started, $activity, $messages, $userMessages,
+                    $branch, $version, $size, $written, $failed, $search)
+            ON CONFLICT(file_path) DO UPDATE SET
+                session_id = $session, working_directory = $cwd, first_prompt = $first,
+                last_prompt = $last, started_at = $started, last_activity_at = $activity,
+                message_count = $messages, user_message_count = $userMessages, git_branch = $branch,
+                claude_version = $version, file_size = $size, file_write_time = $written,
+                parse_failed = $failed, search_text = $search;
+            """;
+
+        command.Parameters.AddWithValue("$path", info.FilePath);
+        command.Parameters.AddWithValue("$session", info.SessionId);
+        command.Parameters.AddWithValue("$cwd", (object?)info.WorkingDirectory ?? DBNull.Value);
+        command.Parameters.AddWithValue("$first", (object?)info.FirstPrompt ?? DBNull.Value);
+        command.Parameters.AddWithValue("$last", (object?)info.LastPrompt ?? DBNull.Value);
+        command.Parameters.AddWithValue("$started", (object?)info.StartedAt?.ToString("O") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$activity", (object?)info.LastActivityAt?.ToString("O") ?? DBNull.Value);
+        command.Parameters.AddWithValue("$messages", info.MessageCount);
+        command.Parameters.AddWithValue("$userMessages", info.UserMessageCount);
+        command.Parameters.AddWithValue("$branch", (object?)info.GitBranch ?? DBNull.Value);
+        command.Parameters.AddWithValue("$version", (object?)info.ClaudeVersion ?? DBNull.Value);
+        command.Parameters.AddWithValue("$size", info.FileSizeBytes);
+        command.Parameters.AddWithValue("$written", info.FileWriteTimeUtc.ToString("O"));
+        command.Parameters.AddWithValue("$failed", info.ParseFailed ? 1 : 0);
+        command.Parameters.AddWithValue("$search", info.SearchText);
+        command.ExecuteNonQuery();
+    }
+
+    public void Remove(IEnumerable<string> filePaths)
+    {
+        using var transaction = _connection.BeginTransaction();
+        foreach (var path in filePaths)
+        {
+            using var command = _connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM claude_session_index WHERE file_path = $path;";
+            command.Parameters.AddWithValue("$path", path);
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 
     private void Execute(string sql)

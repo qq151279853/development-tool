@@ -7,6 +7,7 @@ public static class ClaudeSessionParser
 {
     private const int MaxSearchTextLength = 32 * 1024;
     private const int PromptPreviewLength = 400;
+    private const int MaxPreviewMessageLength = 8 * 1024;
 
     private static readonly string[] NoisePrefixes =
     [
@@ -173,9 +174,11 @@ public static class ClaudeSessionParser
     public static IReadOnlyList<ClaudeMessage> ReadMessages(
         string filePath,
         int maxMessages = 500,
+        int maxCharacters = 2 * 1024 * 1024,
         CancellationToken cancellationToken = default)
     {
         var messages = new List<ClaudeMessage>();
+        var budget = maxCharacters;
 
         try
         {
@@ -183,7 +186,7 @@ public static class ClaudeSessionParser
                 new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite),
                 Encoding.UTF8);
 
-            while (reader.ReadLine() is { } line && messages.Count < maxMessages)
+            while (reader.ReadLine() is { } line && messages.Count < maxMessages && budget > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (line.Length == 0)
@@ -239,6 +242,13 @@ public static class ClaudeSessionParser
                     {
                         continue;
                     }
+
+                    if (text.Length > MaxPreviewMessageLength)
+                    {
+                        text = text[..MaxPreviewMessageLength] + "\n…（内容过长，已截断）";
+                    }
+
+                    budget -= text.Length;
 
                     messages.Add(new ClaudeMessage
                     {

@@ -119,7 +119,7 @@ public sealed class WorkspaceScanner
                     Kind = found.Kind,
                     MarkerFile = found.MarkerFile,
                     GitRoot = gitRoot,
-                    ParentPath = current.SolutionAncestor
+                    ParentPath = current.ContainerAncestor
                 });
 
                 progress?.Report(new ScanProgress(visited, results.Count, current.Path));
@@ -135,9 +135,9 @@ public sealed class WorkspaceScanner
                 continue;
             }
 
-            var solutionAncestor = marker?.Kind == ProjectKind.DotnetSolution
+            var containerAncestor = marker?.Kind is ProjectKind.DotnetSolution or ProjectKind.GitRepository
                 ? current.Path
-                : current.SolutionAncestor;
+                : current.ContainerAncestor;
 
             foreach (var child in childDirectories)
             {
@@ -156,12 +156,12 @@ public sealed class WorkspaceScanner
                     continue;
                 }
 
-                pending.Push(new PendingDirectory(child.FullName, current.Depth + 1, solutionAncestor, gitRoot));
+                pending.Push(new PendingDirectory(child.FullName, current.Depth + 1, containerAncestor, gitRoot));
             }
         }
 
         progress?.Report(new ScanProgress(visited, results.Count, normalizedRoot));
     }
 
-    private readonly record struct PendingDirectory(string Path, int Depth, string? SolutionAncestor, string? GitRoot);
+    private readonly record struct PendingDirectory(string Path, int Depth, string? ContainerAncestor, string? GitRoot);
 }

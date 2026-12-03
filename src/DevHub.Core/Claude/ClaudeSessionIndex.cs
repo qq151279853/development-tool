@@ -6,9 +6,23 @@ public sealed class ClaudeSessionIndex
 {
     private readonly ConcurrentDictionary<string, CacheEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _projectsDirectory;
+    private readonly IClaudeSessionStore? _store;
 
-    public ClaudeSessionIndex(string? projectsDirectory = null) =>
+    public ClaudeSessionIndex(string? projectsDirectory = null, IClaudeSessionStore? store = null)
+    {
         _projectsDirectory = projectsDirectory ?? ClaudePaths.ProjectsDirectory;
+        _store = store;
+
+        if (store is null)
+        {
+            return;
+        }
+
+        foreach (var (path, info) in store.LoadAll())
+        {
+            _cache[path] = new CacheEntry(info.FileSizeBytes, info.FileWriteTimeUtc.UtcDateTime, info);
+        }
+    }
 
     public bool IsAvailable => Directory.Exists(_projectsDirectory);
 
@@ -23,15 +37,29 @@ public sealed class ClaudeSessionIndex
             }
 
             var sessions = new List<ClaudeSessionInfo>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var file in Directory.EnumerateFiles(_projectsDirectory, "*.jsonl", SearchOption.AllDirectories))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                seen.Add(file);
                 var info = GetOrParse(file, cancellationToken);
                 if (info is not null)
                 {
                     sessions.Add(info);
                     progress?.Report(sessions.Count);
                 }
+            }
+
+            var stale = _cache.Keys.Where(path => !seen.Contains(path)).ToList();
+            if (stale.Count > 0)
+            {
+                foreach (var path in stale)
+                {
+                    _cache.TryRemove(path, out _);
+                }
+
+                _store?.Remove(stale);
             }
 
             sessions.Sort(static (left, right) =>
@@ -64,6 +92,7 @@ public sealed class ClaudeSessionIndex
 
         var parsed = ClaudeSessionParser.Parse(filePath, cancellationToken);
         _cache[filePath] = new CacheEntry(fileInfo.Length, fileInfo.LastWriteTimeUtc, parsed);
+        _store?.Save(parsed);
         return parsed;
     }
 

@@ -97,6 +97,50 @@ public sealed class WorkspaceScannerTests
     }
 
     [Fact]
+    public void LinksProjectsBeneathBareGitRepositoryToThatRepository()
+    {
+        using var temp = new TempDirectory();
+        var repository = temp.CreateDirectory("repo");
+        temp.CreateDirectory("repo", ".git");
+        temp.CreateFile("repo/src/Api/Api.csproj");
+        temp.CreateFile("repo/web/package.json", "{}");
+
+        var projects = new WorkspaceScanner().Scan(temp.Path);
+
+        Assert.Equal(ProjectKind.GitRepository, Find(projects, "repo").Kind);
+        Assert.Equal(repository, Find(projects, "Api").ParentPath);
+        Assert.Equal(repository, Find(projects, "web").ParentPath);
+    }
+
+    [Fact]
+    public void NestsSolutionInsideRepositoryAndProjectsInsideSolution()
+    {
+        using var temp = new TempDirectory();
+        var repository = temp.CreateDirectory("repo");
+        temp.CreateDirectory("repo", ".git");
+        var solution = temp.CreateDirectory("repo", "services");
+        temp.CreateFile("repo/services/App.sln");
+        temp.CreateFile("repo/services/src/Api/Api.csproj");
+
+        var projects = new WorkspaceScanner().Scan(temp.Path, new ScanOptions { MaxDepth = 6 });
+
+        Assert.Null(Find(projects, "repo").ParentPath);
+        Assert.Equal(repository, Find(projects, "services").ParentPath);
+        Assert.Equal(solution, Find(projects, "Api").ParentPath);
+    }
+
+    [Fact]
+    public void TopLevelProjectsOutsideAnyContainerHaveNoParent()
+    {
+        using var temp = new TempDirectory();
+        temp.CreateFile("standalone/package.json", "{}");
+
+        var projects = new WorkspaceScanner().Scan(temp.Path);
+
+        Assert.Null(Assert.Single(projects).ParentPath);
+    }
+
+    [Fact]
     public void ReportsBareGitRepositoryWithoutOtherMarkers()
     {
         using var temp = new TempDirectory();

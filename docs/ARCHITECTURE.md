@@ -22,7 +22,7 @@ src/
     ViewModels/     每页一个 ViewModel
     Views/          AXAML + 极薄 code-behind
 tests/
-  DevHub.Core.Tests/  78 个单元测试
+  DevHub.Core.Tests/  89 个单元测试
 ```
 
 依赖方向单向：`App → Data → Core`。Core 不引用任何第三方包。
@@ -44,11 +44,13 @@ tests/
 
 状态解析用 `git status --porcelain=v2 --branch`，解析逻辑在 `GitStatusParser` 中是纯函数，单测覆盖。合并/变基等进行中状态不走进程，直接读 `.git` 目录下的标记文件（`MERGE_HEAD`、`rebase-merge` 等），并正确处理 `.git` 是文件的工作树场景。
 
-### 2.2 扫描器
+### 2.2 扫描器与项目层级
 
 `WorkspaceScanner` 用显式栈做迭代遍历，避免递归深度问题，支持取消与进度上报。每个目录只做一次 `GetFileSystemInfos()`。
 
-命中项目标记后停止下探，`.sln` 目录除外：解决方案会继续向下扫描，子项目通过 `ParentPath` 关联到解决方案，不作为独立顶层项目重复出现。
+命中项目标记后停止下探，**容器**除外。容器有两种：`.sln` 所在目录与裸 Git 仓库目录。扫描到容器后继续向下，其中发现的项目通过 `ParentPath` 关联到最近的容器，因此项目页呈现的是层级结构而不是平铺列表，一个解决方案的若干 `.csproj` 收在解决方案下，一个仓库里的多个项目收在仓库下。层级可以嵌套，例如「仓库 → 解决方案 → 项目」三层。
+
+项目页的树由 `ProjectsPageViewModel.ApplyFilter` 递归构建：某节点自身匹配筛选条件时连同其全部子节点一起显示；自身不匹配但有后代匹配时，只显示匹配的那些后代。因此搜索一个子项目名仍能看到它属于哪个解决方案。
 
 跳过规则：排除名单、以 `.` 开头的目录、重解析点（符号链接与联接，防止环）。
 
@@ -58,19 +60,24 @@ tests/
 
 解析用 `JsonDocument` 按行读取，不依赖任何 POCO 映射，因此格式新增字段不会破坏解析，单行解析失败只标记 `ParseFailed` 而不中断（FR-CL-01）。同时过滤掉 `isMeta` 的本地命令回显、`isSidechain` 的子代理消息，以及 `<system-reminder>` 块，使"首条提示词"是用户真正输入的内容。
 
-`ClaudeSessionIndex` 以（文件长度 + 最后写入时间）为键缓存解析结果，重复刷新只重读变化的文件。
+`ClaudeSessionIndex` 以（文件长度 + 最后写入时间）判断是否需要重解析，并通过 `IClaudeSessionStore` 把结果持久化到 SQLite，因此重启后也只解析新增或变化的会话文件。磁盘上已消失的会话会从索引表中清除。
 
 ### 2.4 终端与命令拼装
 
 `ShellCommandBuilder` 为每种 Shell 生成参数数组，引号转义是纯函数且有单测：PowerShell 用 `''` 转义单引号并以 `Set-Location -LiteralPath` + 调用运算符 `&` 启动；Bash 用 `'\''` 转义。Windows Terminal 走 `-d <dir>` 再嵌套一个 PowerShell。cmd 只用于打开目录，不用于运行命令（其引号规则不可靠）。
 
-### 2.5 存储
+### 2.5 工作区
+
+项目页顶部可以选择工作区，选中后列表只显示该工作区下的项目，扫描按钮也只扫这一个工作区（FR-WS-06）。工作区本身在设置页添加与移除。
+
+### 2.6 存储
 
 - 设置：`settings.json`，`System.Text.Json` 源生成上下文，原子写（写临时文件后 `File.Move` 覆盖）。
-- 数据：SQLite，`PRAGMA journal_mode=WAL`，手写 SQL，`PRAGMA user_version` 做版本迁移。
+- 数据：SQLite，`PRAGMA journal_mode=WAL`，手写 SQL，`PRAGMA user_version` 做版本迁移（当前版本 2）。
+- 数据目录默认 `%LOCALAPPDATA%\DevHub\`，可用环境变量 `DEVHUB_DATA_DIR` 覆盖，测试与多实例排查靠它隔离。
 - 重新扫描采用"先全部标记 `removed_at`，再逐条 upsert 清空标记"的方式，因此用户设置的收藏、显示名、标签在重扫后保留，消失的项目也不会被物理删除（有单测覆盖）。
 
-### 2.6 AOT 兼容
+### 2.7 AOT 兼容
 
 所有项目开启 `IsAotCompatible`、Trim/AOT/SingleFile 分析器，`TreatWarningsAsErrors=true`，因此任何反射风险在编译期就会报错。具体做法：
 
@@ -101,15 +108,25 @@ tests/
 dotnet publish src/DevHub.App/DevHub.App.csproj -c Release -r win-x64 -o publish/win-x64
 ```
 
+产物名为 `DevHub.Desktop.exe`。**不要**把它命名为 `DevHub.exe`：Visual Studio 自带的 ServiceHub 扩展宿主就叫这个名字，重名会让两者在任务管理器和进程脚本里无法区分。
+
 若报 `vswhere.exe is not recognized`，把 `C:\Program Files (x86)\Microsoft Visual Studio\Installer` 加入 PATH 后重试。
 
 | 指标 | 目标 | 实测 |
 |---|---|---|
-| 冷启动到窗口出现 | ≤ 1 s | 163–244 ms（三次） |
-| 可执行文件体积 | — | 20.5 MB |
+| 冷启动到窗口出现 | ≤ 1 s | 162–389 ms |
+| 可执行文件体积 | — | 20.6 MB |
 | 完整发布体积（不含 pdb） | — | 37.1 MB |
-| 稳定后内存 | ≤ 150 MB | 私有 125 MB，工作集 148 MB |
-| 单元测试 | ≥ 70% 核心覆盖 | 78 个测试全绿 |
+| 空数据下内存 | ≤ 150 MB | 私有 125–129 MB |
+| 真实数据下内存 | ≤ 150 MB | 私有 166–180 MB，**未达标** |
+| 单元测试 | ≥ 70% 核心覆盖 | 89 个测试全绿 |
+
+"真实数据"指 34 个项目、37 个 Claude 会话（磁盘上共 96 MB 的 jsonl）。已做的两项优化：
+
+1. 会话解析结果持久化到 `claude_session_index` 表，按（文件长度 + 最后写入时间）判断是否需要重解析，重启时只解析变化的文件。
+2. 会话预览改为按需加载：只有切到「Claude 会话」页才读取内容，单条消息截断到 8 KB，整个预览上限 2 MB。
+
+剩余差距主要来自每个会话常驻内存的 `SearchText`（每个上限 32 KB）与解析过程留下的 GC 堆水位。下一步若要压到 150 MB 以内，应把全文搜索改为走 SQLite 查询而不是在内存中保留 `SearchText`。
 
 ## 6. 与需求文档的差异
 

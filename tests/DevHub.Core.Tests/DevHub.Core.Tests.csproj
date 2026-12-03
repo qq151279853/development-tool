@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\DevHub.Core\DevHub.Core.csproj" />
     <ProjectReference Include="..\..\src\DevHub.Data\DevHub.Data.csproj" />
+    <ProjectReference Include="..\..\src\DevHub.App\DevHub.App.csproj" />
   </ItemGroup>
 
   <ItemGroup>

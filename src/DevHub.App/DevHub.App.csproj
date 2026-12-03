@@ -3,7 +3,10 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>DevHub.App</RootNamespace>
-    <AssemblyName>DevHub</AssemblyName>
+    <!-- Not "DevHub": Visual Studio ships its own DevHub.exe (ServiceHub
+         extensibility host), and the collision makes the two indistinguishable
+         in Task Manager and in process-management scripts. -->
+    <AssemblyName>DevHub.Desktop</AssemblyName>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

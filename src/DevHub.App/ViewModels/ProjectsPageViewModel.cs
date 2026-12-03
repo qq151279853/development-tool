@@ -2,14 +2,27 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DevHub.App.Services;
+using DevHub.Core.Git;
 using DevHub.Core.Projects;
 using DevHub.Data;
 
 namespace DevHub.App.ViewModels;
 
+public sealed record WorkspaceOption(long Id, string Label)
+{
+    public bool IsAll => Id == 0;
+
+    public override string ToString() => Label;
+}
+
 public sealed partial class ProjectsPageViewModel(AppServices services, IShell shell) : ViewModelBase
 {
+    public const string AllKinds = "全部类型";
+
+    private static readonly WorkspaceOption AllWorkspaces = new(0, "全部工作区");
+
     private readonly List<ProjectItemViewModel> _all = [];
+
     private CancellationTokenSource? _scanCancellation;
 
     [ObservableProperty]
@@ -17,6 +30,9 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
 
     [ObservableProperty]
     private string _kindFilter = AllKinds;
+
+    [ObservableProperty]
+    private WorkspaceOption _selectedWorkspace = AllWorkspaces;
 
     [ObservableProperty]
     private bool _favoritesOnly;
@@ -33,13 +49,14 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
     [ObservableProperty]
     private bool _isBatchRunning;
 
-    public const string AllKinds = "全部类型";
-
     public ObservableCollection<ProjectItemViewModel> Projects { get; } = [];
 
     public ObservableCollection<string> KindFilters { get; } = [AllKinds];
 
-    public string Title => "项目";
+    public ObservableCollection<WorkspaceOption> WorkspaceFilters { get; } = [AllWorkspaces];
+
+    public string ScanButtonLabel =>
+        SelectedWorkspace.IsAll ? "扫描全部工作区" : $"扫描 {ShortLabel(SelectedWorkspace.Label)}";
 
     public void LoadFromDatabase()
     {
@@ -49,20 +66,39 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
             _all.Add(new ProjectItemViewModel(services, shell, record));
         }
 
+        RebuildWorkspaceFilters();
         RebuildKindFilters();
         ApplyFilter();
     }
 
     public async Task RefreshVisibleStatusesAsync(CancellationToken cancellationToken = default)
     {
-        foreach (var project in Projects.ToList())
+        var visible = EnumerateVisible().ToList();
+        var byRepository = visible
+            .Where(project => project.Record.GitRoot is { Length: > 0 })
+            .GroupBy(project => project.Record.GitRoot!, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in byRepository)
         {
             if (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
 
-            await project.RefreshStatusAsync(cancellationToken).ConfigureAwait(true);
+            GitStatus status;
+            try
+            {
+                status = await services.Git.GetStatusAsync(group.Key, cancellationToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            foreach (var project in group)
+            {
+                project.GitStatus = status;
+            }
         }
     }
 
@@ -74,11 +110,40 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
         }
     }
 
+    public IEnumerable<ProjectItemViewModel> EnumerateVisible()
+    {
+        foreach (var root in Projects)
+        {
+            foreach (var project in Flatten(root))
+            {
+                yield return project;
+            }
+        }
+    }
+
+    private static IEnumerable<ProjectItemViewModel> Flatten(ProjectItemViewModel project)
+    {
+        yield return project;
+        foreach (var child in project.Children)
+        {
+            foreach (var descendant in Flatten(child))
+            {
+                yield return descendant;
+            }
+        }
+    }
+
     partial void OnSearchTextChanged(string value) => ApplyFilter();
 
     partial void OnKindFilterChanged(string value) => ApplyFilter();
 
     partial void OnFavoritesOnlyChanged(bool value) => ApplyFilter();
+
+    partial void OnSelectedWorkspaceChanged(WorkspaceOption value)
+    {
+        OnPropertyChanged(nameof(ScanButtonLabel));
+        ApplyFilter();
+    }
 
     partial void OnSelectedProjectChanged(ProjectItemViewModel? value)
     {
@@ -105,6 +170,16 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
             return;
         }
 
+        if (!SelectedWorkspace.IsAll)
+        {
+            workspaces = workspaces.Where(workspace => workspace.Id == SelectedWorkspace.Id).ToList();
+            if (workspaces.Count == 0)
+            {
+                SelectedWorkspace = AllWorkspaces;
+                return;
+            }
+        }
+
         await _scanCancellation.CancelAndDisposeAsync().ConfigureAwait(true);
         _scanCancellation = new CancellationTokenSource();
         var token = _scanCancellation.Token;
@@ -122,8 +197,9 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
                     options.ExcludedDirectoryNames.Add(exclusion);
                 }
 
+                var label = ShortLabel(workspace.RootPath);
                 var progress = new Progress<ScanProgress>(value =>
-                    ScanStatus = $"已遍历 {value.DirectoriesVisited} 个目录，发现 {value.ProjectsFound} 个项目");
+                    ScanStatus = $"{label}：已遍历 {value.DirectoriesVisited} 个目录，发现 {value.ProjectsFound} 个项目");
 
                 var discovered = await services.Scanner
                     .ScanAsync([workspace.RootPath], options, progress, token)
@@ -134,7 +210,7 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
             }
 
             LoadFromDatabase();
-            ScanStatus = $"扫描完成，共 {_all.Count} 个项目";
+            ScanStatus = $"扫描完成，共 {Projects.Count} 个顶层条目 / {_all.Count} 个项目";
             shell.Notify(ScanStatus);
         }
         catch (OperationCanceledException)
@@ -158,7 +234,7 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
     [RelayCommand]
     private async Task PullSelectedAsync()
     {
-        var targets = Projects
+        var targets = EnumerateVisible()
             .Where(project => project.IsSelected && project.Record.GitRoot is { Length: > 0 })
             .ToList();
 
@@ -168,9 +244,16 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
             return;
         }
 
+        var roots = targets
+            .Select(project => project.Record.GitRoot!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         var confirm = await shell.AskAsync(
             "批量拉取",
-            $"将对 {targets.Count} 个仓库执行 git pull。",
+            roots.Count == targets.Count
+                ? $"将对 {roots.Count} 个仓库执行 git pull。"
+                : $"勾选了 {targets.Count} 个项目，去重后对 {roots.Count} 个仓库执行 git pull。",
             "开始", "取消").ConfigureAwait(true);
 
         if (confirm != 0)
@@ -184,8 +267,7 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
 
         try
         {
-            var roots = targets.Select(project => project.Record.GitRoot!).Distinct().ToList();
-            var progress = new Progress<(string Repository, Core.Git.GitOperationResult Result)>(report =>
+            var progress = new Progress<(string Repository, GitOperationResult Result)>(report =>
             {
                 if (report.Result.Succeeded)
                 {
@@ -193,7 +275,7 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
                 }
                 else
                 {
-                    failed.Add(Path.GetFileName(Path.TrimEndingDirectorySeparator(report.Repository)));
+                    failed.Add(ShortLabel(report.Repository));
                 }
 
                 ScanStatus = $"已完成 {succeeded + failed.Count}/{roots.Count}";
@@ -203,10 +285,7 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
                 .PullManyAsync(roots, services.PullStrategy, services.Settings.BatchPullConcurrency, progress)
                 .ConfigureAwait(true);
 
-            foreach (var project in targets)
-            {
-                await project.RefreshStatusAsync().ConfigureAwait(true);
-            }
+            await RefreshVisibleStatusesAsync().ConfigureAwait(true);
 
             ScanStatus = failed.Count == 0
                 ? $"{succeeded} 个仓库拉取成功"
@@ -222,11 +301,40 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
     [RelayCommand]
     private void SelectAll()
     {
-        var target = Projects.Any(project => !project.IsSelected);
-        foreach (var project in Projects)
+        var visible = EnumerateVisible().ToList();
+        var target = visible.Any(project => !project.IsSelected);
+        foreach (var project in visible)
         {
             project.IsSelected = target;
         }
+    }
+
+    [RelayCommand]
+    private void ExpandAll() => SetExpansion(true);
+
+    [RelayCommand]
+    private void CollapseAll() => SetExpansion(false);
+
+    private void SetExpansion(bool expanded)
+    {
+        foreach (var project in EnumerateVisible())
+        {
+            project.IsExpanded = expanded;
+        }
+    }
+
+    private void RebuildWorkspaceFilters()
+    {
+        var previous = SelectedWorkspace.Id;
+        WorkspaceFilters.Clear();
+        WorkspaceFilters.Add(AllWorkspaces);
+
+        foreach (var workspace in services.Database.GetWorkspaces())
+        {
+            WorkspaceFilters.Add(new WorkspaceOption(workspace.Id, workspace.RootPath));
+        }
+
+        SelectedWorkspace = WorkspaceFilters.FirstOrDefault(option => option.Id == previous) ?? AllWorkspaces;
     }
 
     private void RebuildKindFilters()
@@ -250,37 +358,96 @@ public sealed partial class ProjectsPageViewModel(AppServices services, IShell s
         var query = SearchText.Trim();
         var previous = SelectedProject;
 
-        var filtered = _all.Where(project =>
-        {
-            if (FavoritesOnly && !project.IsFavorite)
-            {
-                return false;
-            }
+        var inScope = _all.Where(InWorkspace).ToList();
+        var byPath = inScope.ToDictionary(
+            project => project.Record.Path,
+            project => project,
+            StringComparer.OrdinalIgnoreCase);
 
-            if (KindFilter != AllKinds && project.KindLabel != KindFilter)
-            {
-                return false;
-            }
+        var childrenByParent = inScope
+            .Where(project => HasVisibleParent(project, byPath))
+            .GroupBy(project => project.Record.ParentPath!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
 
-            if (query.Length == 0)
-            {
-                return true;
-            }
-
-            return project.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                   project.Path.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                   project.Record.Tags.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase));
-        });
+        var matched = inScope.Where(project => Matches(project, query)).ToHashSet();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         Projects.Clear();
-        foreach (var project in filtered)
+
+        foreach (var root in inScope)
         {
-            Projects.Add(project);
+            if (HasVisibleParent(root, byPath))
+            {
+                continue;
+            }
+
+            if (Include(root, ancestorMatched: false))
+            {
+                Projects.Add(root);
+            }
         }
 
-        SelectedProject = previous is not null && Projects.Contains(previous)
+        SelectedProject = previous is not null && EnumerateVisible().Contains(previous)
             ? previous
             : Projects.FirstOrDefault();
+
+        bool Include(ProjectItemViewModel project, bool ancestorMatched)
+        {
+            if (!visited.Add(project.Record.Path))
+            {
+                return false;
+            }
+
+            var effective = ancestorMatched || matched.Contains(project);
+            var included = new List<ProjectItemViewModel>();
+
+            foreach (var child in childrenByParent.GetValueOrDefault(project.Record.Path) ?? [])
+            {
+                if (Include(child, effective))
+                {
+                    included.Add(child);
+                }
+            }
+
+            project.SetChildren(included);
+            return effective || included.Count > 0;
+        }
+    }
+
+    private static bool HasVisibleParent(
+        ProjectItemViewModel project,
+        Dictionary<string, ProjectItemViewModel> byPath) =>
+        project.Record.ParentPath is { Length: > 0 } parent && byPath.ContainsKey(parent);
+
+    private bool InWorkspace(ProjectItemViewModel project) =>
+        SelectedWorkspace.IsAll || project.Record.WorkspaceId == SelectedWorkspace.Id;
+
+    private bool Matches(ProjectItemViewModel project, string query)
+    {
+        if (FavoritesOnly && !project.IsFavorite)
+        {
+            return false;
+        }
+
+        if (KindFilter != AllKinds && project.KindLabel != KindFilter)
+        {
+            return false;
+        }
+
+        if (query.Length == 0)
+        {
+            return true;
+        }
+
+        return project.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               project.Path.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               project.Record.Tags.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string ShortLabel(string path)
+    {
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        return name.Length > 0 ? name : path;
     }
 }
 

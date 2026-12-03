@@ -80,7 +80,7 @@ public sealed class AppServices : IAsyncDisposable
             processRunner,
             new GitService(processRunner, settings.GitExecutable),
             new ClaudeCli(processRunner, settings.ClaudeExecutable),
-            new ClaudeSessionIndex(),
+            new ClaudeSessionIndex(store: database),
             new ProcessSupervisor(),
             ExternalToolDetector.DetectAll());
     }
